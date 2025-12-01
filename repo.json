@@ -1,0 +1,15 @@
+[{
+  "Name": "md_tasks",
+  "Description": "GFM task list helpers for Micro: smart list continuation, configurable task toggling, and @done timestamps",
+  "Website": "https://github.com/DmytroVoytko/md_tasks",
+  "Tags": ["markdown", "tasks", "gfm", "todo", "lists"],
+  "Versions": [
+    {
+      "Version": "0.1.0",
+      "Url": "https://github.com/DmytroVoytko/md_tasks/archive/refs/tags/v0.1.0.zip",
+      "Require": {
+        "micro": ">=2.0.0"
+      }
+    }
+  ]
+}]
