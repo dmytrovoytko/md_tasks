@@ -7,6 +7,8 @@ VERSION = "0.1.0"
 local micro = import("micro")
 local buffer = import("micro/buffer")
 local config = import("micro/config")
+local filepath = import("path/filepath")
+local go_os = import("os")
 
 local pluginName = "md_tasks"
 
@@ -16,62 +18,94 @@ local defaultOptions = {
     removeDoneStampOnUncheck = true,
     enableListContinuation = true,
     enableListCleanup = true,
+    linkOpenMode = "vsplit",
 }
 
-local function qualifiedOption(name)
+local warnings = {}
+
+local function dbgLog(msg)
+    micro.Log(string.format("%s [%s] %s", os.date("%Y-%m-%d %H:%M:%S"), pluginName, msg))
+end
+
+local function prefixedOption(name)
     return string.format("%s.%s", pluginName, name)
 end
 
 local function getOption(name)
-    local ok, value = pcall(config.GetGlobalOption, qualifiedOption(name))
+    local ok, value = pcall(config.GetGlobalOption, prefixedOption(name))
     if ok and value ~= nil then
         return value
     end
     return defaultOptions[name]
 end
 
-local lastInProgressWarning = nil
+local function validateOptionValue(optionName, raw)
+    -- micro.InfoBar():Message(optionName .. ": " .. tostring(raw) .. " // " .. tostring(type(raw)))
+    if optionName == "inProgressMarker" then
+        if type(raw) ~= "string" then
+            return "", "md_tasks.inProgressMarker must be a string; using two-state tasks"
+        end
+        if raw == "" then
+            return "", nil
+        end
+        if #raw ~= 1 or raw:byte(1) < 33 or raw:byte(1) > 126 then
+            return "", string.format(
+                "md_tasks.inProgressMarker must be empty or one printable ASCII character (got %q); using two-state tasks",
+                raw)
+        end
+        if raw == "x" or raw == "X" or raw == "[" or raw == "]" then
+            return "", string.format("md_tasks.inProgressMarker %q is reserved; using two-state tasks", raw)
+        end
+    elseif optionName == "linkOpenMode" then
+        if type(raw) ~= "string" then
+            return "vsplit", string.format(
+                "md_tasks.%s must be a string (got %q); using 'vsplit'",
+                optionName, raw)
+        end
+        if raw == "" or raw == "disable" or raw == "disabled" then
+            return "disabled", nil
+        end
 
-local function validateInProgressMarker(raw)
-    if type(raw) ~= "string" then
-        return "", "md_tasks.inProgressMarker must be a string; using two-state tasks"
-    end
-    if raw == "" then
-        return "", nil
-    end
-    if #raw ~= 1 or raw:byte(1) < 33 or raw:byte(1) > 126 then
-        return "", string.format(
-            "md_tasks.inProgressMarker must be empty or one printable ASCII character (got %q); using two-state tasks",
-            raw)
-    end
-    if raw == "x" or raw == "X" or raw == "[" or raw == "]" then
-        return "", string.format("md_tasks.inProgressMarker %q is reserved; using two-state tasks", raw)
+        local linkOpenModes = {
+            tab = true,
+            hsplit = true,
+            vsplit = true
+        }
+
+        if not linkOpenModes[raw] then
+            return "vsplit", string.format(
+                "md_tasks.%s  must be 'tab'/'hsplit'/'vsplit'/'disabled' (got %q); using 'vsplit'",
+                optionName, raw)
+        end
+        -- otherwise return raw - below
     end
     return raw, nil
 end
 
-local function warnInvalidInProgressMarker(warning)
-    if warning == lastInProgressWarning then
+local function warnInvalidOptionValue(optionName, warning)
+    if warning == warnings[optionName] then
+        -- already warned, prevent repeating
         return
     end
-    lastInProgressWarning = warning
-    micro.Log("md_tasks: " .. warning)
+    warnings[optionName] = warning
+    dbgLog(warning)
     local ok, err = pcall(function()
         micro.InfoBar():Error(warning)
     end)
     if not ok then
-        micro.Log("md_tasks: could not display warning: " .. tostring(err))
+        dbgLog("Could not display warning: " .. tostring(err))
     end
 end
 
-local function getInProgressMarker()
-    local marker, warning = validateInProgressMarker(getOption("inProgressMarker"))
+local function getValidatedOptionValue(optionName)
+    local value, warning = validateOptionValue(optionName, getOption(optionName))
+    -- micro.InfoBar():Message(optionName .. ": " .. tostring(value) .. " // " .. tostring(warning))
     if warning then
-        warnInvalidInProgressMarker(warning)
+        warnInvalidOptionValue(optionName, warning)
     else
-        lastInProgressWarning = nil
+        warnings[optionName] = nil
     end
-    return marker
+    return value
 end
 
 local function isMarkdownFile(bp)
@@ -85,6 +119,8 @@ local function isMarkdownFile(bp)
     end
     return false
 end
+
+-- Tasks section
 
 -- Parses a single markdown list line. Returns nil when the line is not a list
 -- item. When the line is a task, `state` contains the single character inside
@@ -132,7 +168,7 @@ local function isDoneState(state)
 end
 
 local function nextTaskState(state)
-    local marker = getInProgressMarker()
+    local marker = getValidatedOptionValue("inProgressMarker")
     if isDoneState(state) then
         return " "
     end
@@ -230,10 +266,8 @@ local function restoreSelection(bp, saved)
     clampLoc(bp, sel[2])
 end
 
-local function toggleTaskCommand(bp, args)
-    if not isMarkdownFile(bp) then
-        return
-    end
+function toggleTask(bp)
+    if not isMarkdownFile(bp) then return false end
     local startLine, endLine = getLineRange(bp)
     local saved = saveSelection(bp)
     local changed = 0
@@ -257,12 +291,11 @@ local function toggleTaskCommand(bp, args)
     if changed == 0 then
         micro.InfoBar():Message("md_tasks: no tasks found")
     end
+    return true
 end
 
-local function completeTaskCommand(bp, args)
-    if not isMarkdownFile(bp) then
-        return
-    end
+function completeTask(bp)
+    if not isMarkdownFile(bp) then return false end
     local startLine, endLine = getLineRange(bp)
     local saved = saveSelection(bp)
     local stamp
@@ -284,12 +317,11 @@ local function completeTaskCommand(bp, args)
     if changed == 0 then
         micro.InfoBar():Message("md_tasks: no tasks found")
     end
+    return true
 end
 
-local function makeTaskCommand(bp, args)
-    if not isMarkdownFile(bp) then
-        return
-    end
+function makeTask(bp)
+    if not isMarkdownFile(bp) then return false end
     local startLine, endLine = getLineRange(bp)
     local saved = saveSelection(bp)
     local changed = 0
@@ -312,6 +344,7 @@ local function makeTaskCommand(bp, args)
     if changed == 0 then
         micro.InfoBar():Message("md_tasks: no list items found")
     end
+    return true
 end
 
 local function handleListContinuation(bp)
@@ -360,9 +393,7 @@ local function handleListContinuation(bp)
 end
 
 function onInsertNewline(bp)
-    if not isMarkdownFile(bp) then
-        return true
-    end
+    if not isMarkdownFile(bp) then return true end
     if not getOption("enableListContinuation") then
         return true
     end
@@ -370,9 +401,119 @@ function onInsertNewline(bp)
     return true
 end
 
-local function log(message)
-    micro.Log(string.format("[%s] %s", pluginName, message))
+-- Links section
+
+local function fileName(absolutePath)
+  local dir, file = filepath.Split(absolutePath)
+  return file
 end
+
+local function getWikiLink(bp)
+  local lineNo = bp.Cursor.Y
+  local colNo = bp.Cursor.X
+  local line = bp.Buf:Line(lineNo)
+
+  local startCol = nil
+  for i = colNo, 1, -1 do
+    local chunk = line:sub(i - 1, i)
+    if chunk == "[[" then
+      startCol = i + 1
+      break
+    end
+  end
+  if startCol == nil then return nil end
+
+  local endCol = nil
+  for i = colNo, line:len(), 1 do
+    local chunk = line:sub(i + 1, i + 2)
+    if chunk == "]]" then
+      endCol = i
+      break
+    end
+  end
+  if endCol == nil then return nil end
+
+  return line:sub(startCol, endCol)
+end
+
+local function getLinkedFile(bp)
+  local link = getWikiLink(bp)
+  -- do not go to dir/
+  if link == nil or link:sub(-1) == "/" then return nil end
+  return link .. ".md"
+end
+
+-- local function get_cwd()
+--     local is_windows = package.config:sub(1,1) == "\\"
+--     local cmd = is_windows and "cd" or "pwd"
+--     local p = io.popen(cmd)
+--     if not p then return nil end
+--     local dir = p:read("*l")
+--     p:close()
+--     return dir
+-- end
+
+local function getLocalDir(absolutePath)
+    -- local dir = get_cwd()
+    -- micro.InfoBar():Message("CWD: "..cwd..' / '..dir)
+    local cwd, err = go_os.Getwd()
+    if err ~= nil then
+        micro.InfoBar():Error(err)
+        return nil
+    end
+    -- local dir, file = filepath.Split(absolutePath)
+    -- return dir:sub(cwd:len() + 2)
+    -- ^^^ can fail if cwd not a prefix (symlinks, mounts, trailing slash)
+    local dir = filepath.Dir(absolutePath)
+    local rel, err = filepath.Rel(cwd, dir)
+    -- micro.InfoBar():Message("getLocalDir: "..dir:sub(cwd:len() + 2)..' / '..dir..' / '..rel)
+    if err ~= nil then
+        return dir  -- fallback to absolute dir
+    end
+    return rel
+end
+
+function openLink(bp)
+    if not isMarkdownFile(bp) then return false end
+    local file = getLinkedFile(bp)
+    local dir = getLocalDir(bp.Buf.AbsPath)
+    if file == nil or dir == nil then return true end
+
+    local linkOpenModes = {
+        tab = true,
+        hsplit = true,
+        vsplit = true,
+        disabled = true
+    }
+
+    local mode = getValidatedOptionValue("linkOpenMode")
+    if not mode or mode == "disabled" then
+        return true
+    end
+
+    -- bp:Save() -- TODO setting to save?
+    local filePath = filepath.Join(dir, file)
+    -- bp:HandleCommand("tab '" .. filePath .. "'")
+    -- bp:HandleCommand(mode .. " '" .. filePath .. "'")
+    bp:HandleCommand(string.format("%s %q", mode, filePath))
+    -- micro.InfoBar():Message("Link: open '" .. filePath .. "'")
+
+    return false
+end
+
+function goBackLink(bp)
+    if not isMarkdownFile(bp) then return false end
+    local dir = getLocalDir(bp.Buf.AbsPath)
+    if dir == nil then return true end
+
+    -- bp:Save() -- TODO setting to save?
+    bp:Quit()
+    -- local path = filepath.Join(dir, fileName(bp.Buf.AbsPath))
+    -- micro.InfoBar():Message("Wiki: Saved \"" .. path .. "\"")
+    return false
+end
+
+-- Init section
 
 local function helpFileRegistered()
     local ok, files = pcall(config.ListRuntimeFiles, config.RTHelp)
@@ -398,17 +539,25 @@ function init()
     for key, value in pairs(defaultOptions) do
         config.RegisterGlobalOption(pluginName, key, value)
     end
-    getInProgressMarker()
-    log("md_tasks init() completed") -- debug
+    getValidatedOptionValue("inProgressMarker")
+    getValidatedOptionValue("linkOpenMode")
+    -- debug
+    -- dbgLog("md_tasks init() completed")
 end
 
 function postinit()
-    config.MakeCommand("mdTasksToggle", toggleTaskCommand, config.NoComplete)
-    config.MakeCommand("mdTasksComplete", completeTaskCommand, config.NoComplete)
-    config.MakeCommand("mdTasksMakeTask", makeTaskCommand, config.NoComplete)
+    -- helpfile and bindings in posinit to survive config.Reload() in other plugins
     registerHelpFile()
-    config.TryBindKey("Alt-x", "command:mdTasksToggle", false)
-    config.TryBindKey("Alt-c", "command:mdTasksComplete", false)
-    config.TryBindKey("Alt-t", "command:mdTasksMakeTask", false)
-    log("md_tasks postinit() completed") -- debug
+    -- toggle task (default `[ ]` → `[~]` → `[x]` → `[ ]`)
+    config.TryBindKey("Alt-x", "lua:md_tasks.toggleTask", false)
+    -- complete task (`[x] @done(TIMESTAMP)`)
+    config.TryBindKey("Alt-c", "lua:md_tasks.completeTask", false)
+    -- make list item a task (`- ` → `- [ ] `)
+    config.TryBindKey("Alt-t", "lua:md_tasks.makeTask", false)
+    -- open [[link]] in new tab -- TODO or split + setting
+    config.TryBindKey("F12", "lua:md_tasks.openLink", false)
+    -- [save and] close tab
+    config.TryBindKey("Shift-F12", "lua:md_tasks.goBackLink", false)
+    -- debug
+    -- dbgLog("md_tasks postinit() completed")
 end
