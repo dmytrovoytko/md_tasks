@@ -15,11 +15,20 @@ A focused Micro plugin for GFM task lists and Markdown list editing. It only act
   - Other custom states such as `[c]`, `[-]`, `[w]`, or `[p]` toggle to `[ ]`.
   - `inProgressMarker` must be empty or one printable ASCII character (not a space, `x`, `X`, `[`, or `]`). Invalid values show a warning and fall back to two-state behavior.
   - Completed tasks lose an existing trailing `@done(...)` stamp when toggled back to `[ ]` (configurable).
+  - Default keybinding: `Alt-x`.
 - **Complete task** — current line or selection:
   - Marks tasks as `[x]` and appends a trailing `@done(...)` timestamp.
   - Uses local time formatted by `doneStampFormat`.
   - Refreshes an existing trailing `@done(...)` instead of adding a duplicate.
   - Non-task lines are skipped.
+  - Default keybinding: `Alt-c`.
+- **Make task** — current line or selection:
+  - Converts a list item that is not a task into an open task (`[ ]`).
+  - For empty list items (e.g., `- `), adds `[ ] ` (e.g., `- [ ] `).
+  - For list items with text (e.g., `- item`), prepends `[ ]` (e.g., `- [ ] item`).
+  - Works on the current line or a selection.
+  - Default keybinding: `Alt-t`.
+
 
 ## Installation
 
@@ -38,6 +47,7 @@ Restart Micro or run `Ctrl-E` → `reload`.
 | --- | --- |
 | `mdTasksToggle` | Cycles the task on the current line or every task in the selection. |
 | `mdTasksComplete` | Marks tasks done and adds/refreshes a `@done(...)` timestamp. |
+| `mdTasksMakeTask` | Converts a list item that is not a task into an open task (`[ ]`). |
 
 ## Options
 
@@ -76,7 +86,7 @@ set md_tasks.doneStampFormat "%Y-%m-%d"
 - Unordered: `- [ ] task`, `* [~] task`, `+ [x] task`
 - Ordered: `1. [ ] task`, `1) [x] task`
 - Done states: `[x]` and `[X]`
-- States other than `[ ]`, `[x]`/`[X]`, or the configured in-progress marker (for example `[c]`, `[-]`, `[w]`, `[p]`) toggle to `[ ]`.
+- States other than `[ ]`, `[x]`/`[X]`, or the configured in-progress marker (for example `[c]`, `[-]`, `[w]`, `[p]`, `[d]`) toggle to `[ ]`.
 
 Blockquote-prefixed tasks (`> - [ ] ...`) and list renumbering after indentation are not handled in this version.
 
@@ -87,5 +97,5 @@ Other plugins that also handle list continuation or auto-pairing can overlap wit
 ## Access help in Micro
 
 ```
-Ctrl-E help md_tasks
+<Ctrl-E> help md_tasks
 ```

@@ -286,6 +286,34 @@ local function completeTaskCommand(bp, args)
     end
 end
 
+local function makeTaskCommand(bp, args)
+    if not isMarkdownFile(bp) then
+        return
+    end
+    local startLine, endLine = getLineRange(bp)
+    local saved = saveSelection(bp)
+    local changed = 0
+    for y = startLine, endLine do
+        local line = bp.Buf:Line(y)
+        local parsed = parseListLine(line)
+        if parsed and not parsed.state then
+            local newLine
+            if parsed.body and parsed.body:match("%S") then
+                newLine = parsed.indent .. parsed.marker .. parsed.separator .. "[ ] " .. parsed.body
+            else
+                newLine = parsed.indent .. parsed.marker .. parsed.separator .. "[ ] "
+            end
+            bp.Buf:Replace(buffer.Loc(0, y), buffer.Loc(#line, y), newLine)
+            changed = changed + 1
+        end
+    end
+    restoreSelection(bp, saved)
+    bp.Cursor:Relocate()
+    if changed == 0 then
+        micro.InfoBar():Message("md_tasks: no list items found")
+    end
+end
+
 local function handleListContinuation(bp)
     local cursor = bp.Cursor
     local lineIndex = cursor.Y
@@ -377,8 +405,10 @@ end
 function postinit()
     config.MakeCommand("mdTasksToggle", toggleTaskCommand, config.NoComplete)
     config.MakeCommand("mdTasksComplete", completeTaskCommand, config.NoComplete)
+    config.MakeCommand("mdTasksMakeTask", makeTaskCommand, config.NoComplete)
     registerHelpFile()
     config.TryBindKey("Alt-x", "command:mdTasksToggle", false)
     config.TryBindKey("Alt-c", "command:mdTasksComplete", false)
+    config.TryBindKey("Alt-t", "command:mdTasksMakeTask", false)
     log("md_tasks postinit() completed") -- debug
 end

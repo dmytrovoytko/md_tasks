@@ -14,7 +14,7 @@ Press Enter after a list item:
 - Pressing Enter on an empty item removes the dangling marker.
 
 ### Task toggling
-`Ctrl-E mdTasksToggle` cycles the current line or every task in the selection:
+`<Ctrl-E> mdTasksToggle` or `Alt-x` cycles the current line or every task in the selection:
 
 - Three-state (default): `[ ]` → `[~]` → `[x]` → `[ ]`
 - Two-state: set `inProgressMarker` to `""` to toggle `[ ]` ↔ `[x]`
@@ -23,11 +23,20 @@ Press Enter after a list item:
 `inProgressMarker` must be empty or one printable ASCII character (not a space, `x`, `X`, `[`, or `]`). Invalid values show a warning and fall back to two-state behavior. When a done task (`[x]`/`[X]`) is toggled back to `[ ]`, a trailing `@done(...)` stamp is removed if `removeDoneStampOnUncheck` is enabled.
 
 ### Complete task
-`Ctrl-E mdTasksComplete` marks the current line or every task in the selection as `[x]` and appends a trailing `@done(...)` timestamp:
+`<Ctrl-E> mdTasksComplete` or `Alt-c` marks the current line or every task in the selection as `[x]` and appends a trailing `@done(...)` timestamp:
 
 - The timestamp is local time formatted by `doneStampFormat`.
 - An existing trailing `@done(...)` is refreshed instead of duplicated.
 - Non-task lines are skipped.
+
+### Make task
+`<Ctrl-E> mdTasksMakeTask` or `Alt-t` converts a list item that is not a task into an open task (`[ ]`):
+
+- Empty list items (e.g., `- `) become `- [ ] `.
+- List items with text (e.g., `- item`) become `- [ ] item`.
+- Works on the current line or a selection.
+- New tasks start as open and can be cycled with `mdTasksToggle`.
+
 
 ## Commands
 
@@ -35,6 +44,7 @@ Press Enter after a list item:
 | --- | --- |
 | `mdTasksToggle` | Cycle tasks on the current line or selection. |
 | `mdTasksComplete` | Mark tasks done and add/refresh a `@done(...)` timestamp. |
+| `mdTasksMakeTask` | Convert a list item that is not a task into an open task (`[ ]`). |
 
 ## Options
 
@@ -73,7 +83,7 @@ set md_tasks.doneStampFormat "%Y-%m-%d"
 - Unordered: `- [ ] task`, `* [~] task`, `+ [x] task`
 - Ordered: `1. [ ] task`, `1) [x] task`
 - Done states: `[x]` and `[X]`
-- States other than `[ ]`, `[x]`/`[X]`, or the configured in-progress marker (for example `[c]`, `[-]`, `[w]`, `[p]`) toggle to `[ ]`.
+- States other than `[ ]`, `[x]`/`[X]`, or the configured in-progress marker (for example `[c]`, `[-]`, `[w]`, `[p]`, `[d]`) toggle to `[ ]`.
 
 ## Conflicts
 
