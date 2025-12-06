@@ -16,12 +16,16 @@ local defaultOptions = {
     inProgressMarker = "~",
     doneStampFormat = "%Y-%m-%d %H:%M",
     removeDoneStampOnUncheck = true,
+    enableSmartIndent = true,
     enableListContinuation = true,
     enableListCleanup = true,
     linkOpenMode = "vsplit",
 }
 
 local warnings = {}
+
+-----------------
+-- Common helpers
 
 local function dbgLog(msg)
     micro.Log(string.format("%s [%s] %s", os.date("%Y-%m-%d %H:%M:%S"), pluginName, msg))
@@ -401,6 +405,74 @@ function onInsertNewline(bp)
     return true
 end
 
+-----------------------
+-- Smart Indent/Outdent
+
+local function getIndentUnit(bp)
+    local tabsize = bp.Buf.Settings["tabsize"] or 4
+    if bp.Buf.Settings["tabstospaces"] then
+        return string.rep(" ", tabsize)
+    end
+    return "\t"
+end
+
+function indentLine(bp)
+    if not isMarkdownFile(bp) then return false end
+    if not getOption("enableSmartIndent") then return false end
+    
+    local startLine, endLine = getLineRange(bp)
+    local saved = saveSelection(bp)
+    local changed = 0
+    local unit = getIndentUnit(bp)
+    
+    for y = startLine, endLine do
+        local line = bp.Buf:Line(y)
+        local parsed = parseListLine(line)
+        if parsed then  -- list/task line
+            local newIndent = parsed.indent .. unit
+            bp.Buf:Replace(buffer.Loc(0, y), buffer.Loc(#parsed.indent, y), newIndent)
+            changed = changed + 1
+        end
+    end
+    
+    restoreSelection(bp, saved)
+    bp.Cursor:Relocate()
+    return changed > 0  -- true if handled, false to pass through
+end
+
+function outdentLine(bp)
+    if not isMarkdownFile(bp) then return false end
+    if not getOption("enableSmartIndent") then return false end
+    
+    local startLine, endLine = getLineRange(bp)
+    local saved = saveSelection(bp)
+    local changed = 0
+    local tabsize = bp.Buf.Settings["tabsize"] or 4
+    
+    for y = startLine, endLine do
+        local line = bp.Buf:Line(y)
+        local parsed = parseListLine(line)
+        if parsed and #parsed.indent > 0 then
+            local indent = parsed.indent
+            local newIndent
+            if indent:sub(1, 1) == "\t" then
+                newIndent = indent:sub(2)  -- remove one tab
+            else
+                -- Remove up to tabsize leading spaces
+                local spacesToRemove = math.min(tabsize, indent:match("^ *"):len())
+                newIndent = indent:sub(spacesToRemove + 1)
+            end
+            bp.Buf:Replace(buffer.Loc(0, y), buffer.Loc(#indent, y), newIndent)
+            changed = changed + 1
+        end
+    end
+    
+    restoreSelection(bp, saved)
+    bp.Cursor:Relocate()
+    return changed > 0
+end
+
+----------------
 -- Links section
 
 local function fileName(absolutePath)
@@ -554,10 +626,16 @@ function postinit()
     config.TryBindKey("Alt-c", "lua:md_tasks.completeTask", false)
     -- make list item a task (`- ` → `- [ ] `)
     config.TryBindKey("Alt-t", "lua:md_tasks.makeTask", false)
+
+    -- indent/outdent
+    config.TryBindKey("Tab", "lua:md_tasks.indentLine", false)
+    config.TryBindKey("Shift-Tab", "lua:md_tasks.outdentLine", false)
+
     -- open [[link]] in new tab -- TODO or split + setting
     config.TryBindKey("F12", "lua:md_tasks.openLink", false)
     -- [save and] close tab
     config.TryBindKey("Shift-F12", "lua:md_tasks.goBackLink", false)
+
     -- debug
     -- dbgLog("md_tasks postinit() completed")
 end
