@@ -1,6 +1,6 @@
 # md_tasks Plugin
 
-GFM task list helpers for Micro. Active only in Markdown buffers.
+GFM task list helpers for Micro. Active in Markdown buffers, including buffers whose filetype is manually set to Markdown.
 
 ## Features
 
@@ -14,7 +14,7 @@ Press Enter after a list item:
 - Pressing Enter on an empty item removes the dangling marker.
 
 ### Task toggling
-`<Ctrl-E> mdTasksToggle` or `Alt-x` cycles the current line or every task in the selection:
+`Alt-x` cycles the current line or every task in the selection:
 
 - Three-state (default): `[ ]` → `[~]` → `[x]` → `[ ]`
 - Two-state: set `inProgressMarker` to `""` to toggle `[ ]` ↔ `[x]`
@@ -23,28 +23,69 @@ Press Enter after a list item:
 `inProgressMarker` must be empty or one printable ASCII character (not a space, `x`, `X`, `[`, or `]`). Invalid values show a warning and fall back to two-state behavior. When a done task (`[x]`/`[X]`) is toggled back to `[ ]`, a trailing `@done(...)` stamp is removed if `removeDoneStampOnUncheck` is enabled.
 
 ### Complete task
-`<Ctrl-E> mdTasksComplete` or `Alt-c` marks the current line or every task in the selection as `[x]` and appends a trailing `@done(...)` timestamp:
+`Alt-c` marks the current line or every task in the selection as `[x]` and appends a trailing `@done(...)` timestamp:
 
 - The timestamp is local time formatted by `doneStampFormat`.
 - An existing trailing `@done(...)` is refreshed instead of duplicated.
 - Non-task lines are skipped.
 
 ### Make task
-`<Ctrl-E> mdTasksMakeTask` or `Alt-t` converts a list item that is not a task into an open task (`[ ]`):
+`Alt-t` converts a list item that is not a task into an open task (`[ ]`):
 
 - Empty list items (e.g., `- `) become `- [ ] `.
 - List items with text (e.g., `- item`) become `- [ ] item`.
 - Works on the current line or a selection.
-- New tasks start as open and can be cycled with `mdTasksToggle`.
+- New tasks start as open and can be cycled with `Alt-x`.
+
+### Smart indent/outdent
+`Tab` / `Shift-Tab` (alternative: `Alt+]` / `Alt+[`) on list or task lines:
+
+- Indents/unindents the line preserving list/task structure.
+- Works on current line or selection.
+- Uses buffer's `tabstospaces`/`tabsize` settings.
+- Ordered lists: indentation only, no renumbering.
+- Unindent stops at zero indent level.
+- Disable with `md_tasks.enableSmartIndent = false` if conflicting with other plugins.
+
+### Wiki links
+`F12` on `[[wiki link]]`:
+
+- Opens linked file in split (mode via `md_tasks.linkOpenMode` option: `tab`/`hsplit`/`vsplit`/`disabled`)
+- Works when the cursor is anywhere inside `[[` `]]`, including on the brackets.
+- Multiple links on one line are supported.
+- `.md` is appended when the link has no extension or only a numeric suffix (e.g. `v1.2` becomes `v1.2.md`).
+- If the linked file does not exist, a warning is shown and an empty buffer is opened so you can create it.
+- Filenames may contain internal spaces and relative subdirectories; `..` path segments are allowed, but bare `.`/`..` links are rejected.
+- Parentheses, braces, `#`, and `~` are allowed.
+- Absolute links (`/...`, `~/...`, `C:/...`) and links ending in `/` are rejected.
+- Path segments may not start with `-` or whitespace, or end with whitespace.
+- Reject these characters: `*`, `?`, `$`, `&`, `:`, `;`, `|`, `<`, `>`, `[`, `]`, backtick, `'`, `"`, `\`, and tab.
+- Invalid links show an error and are not opened.
 
 
-## Commands
+## Keybindings
 
-| Command | Description |
-| --- | --- |
-| `mdTasksToggle` | Cycle tasks on the current line or selection. |
-| `mdTasksComplete` | Mark tasks done and add/refresh a `@done(...)` timestamp. |
-| `mdTasksMakeTask` | Convert a list item that is not a task into an open task (`[ ]`). |
+All features are bound directly as Lua functions (no command palette entries):
+
+| Key | Function | Description |
+| --- | --- | --- |
+| `Alt-x` | `md_tasks.toggleTask` | Cycle task state (`[ ]` → `[~]` → `[x]` → `[ ]`) |
+| `Alt-c` | `md_tasks.completeTask` | Mark task done with `@done(...)` timestamp |
+| `Alt-t` | `md_tasks.makeTask` | Convert list item to task (`[ ]`) |
+| `Tab` | `md_tasks.indentLine` | Indent list/task line (uses buffer tab settings) |
+| `Shift-Tab` | `md_tasks.outdentLine` | Outdent list/task line |
+| `F12` | `md_tasks.openLink` | Open `[[wiki link]]` in split |
+
+Alternative keybindings (not bound by default, you can add to your keybindings):
+- `Alt+]` - Indent (alternative to `Tab`)
+- `Alt+[` - Outdent (alternative to `Shift-Tab`)
+
+You can rebind any function via Micro's keybindings, e.g.:
+```
+bind Alt-] "lua:md_tasks.indentLine"
+```
+
+To disable default indent/outdent keybindings, set the option `enableSmartIndent` to `false` or rebind the keys in your config.
 
 ## Options
 
@@ -57,6 +98,8 @@ Use `set` to change these global options:
 | `md_tasks.removeDoneStampOnUncheck` | `true` | Remove `@done(...)` when unchecking a done task. |
 | `md_tasks.enableListContinuation` | `true` | Enable Enter-based list/task continuation. |
 | `md_tasks.enableListCleanup` | `true` | Remove the marker when exiting an empty list item. |
+| `md_tasks.enableSmartIndent` | `true` | Enable Tab/Shift-Tab smart indent/outdent for list/task lines. |
+| `md_tasks.linkOpenMode` | `"vsplit"` | How to open wiki links: `tab`, `hsplit`, `vsplit`, or `disabled`. |
 
 Examples:
 
@@ -91,5 +134,5 @@ Other list-continuation or auto-pairing plugins may overlap with this plugin. Di
 
 ## Troubleshooting
 
-- Run Micro with `micro -debug file.md` and check `~/log.txt` for plugin errors.
+- Run Micro with `micro -debug file.md` and check `./log.txt` for plugin errors.
 - Ensure the plugin directory is `~/.config/micro/plug/md_tasks/` and `repo.json` `Name` is `md_tasks`.

@@ -2,7 +2,7 @@
 -- Implements a shared task/list parser, smart list continuation,
 -- configurable two/three-state toggling, and @done completion stamps.
 
-VERSION = "0.1.0"
+-- VERSION = "0.2.0"
 
 local micro = import("micro")
 local buffer = import("micro/buffer")
@@ -114,16 +114,23 @@ end
 
 local function isMarkdownFile(bp)
     local ft = bp.Buf:FileType()
-    if ft == "markdown" or ft == "md" then
-        return true
+    if ft then
+        ft = string.lower(ft)
+        if ft == "markdown" or ft == "md" or ft == "gfm" then
+            return true
+        end
     end
     local name = bp.Buf:GetName()
-    if name and (name:match("%.md$") or name:match("%.markdown$")) then
-        return true
+    if name then
+        name = string.lower(name)
+        if name:match("%.md$") or name:match("%.markdown$") then
+            return true
+        end
     end
     return false
 end
 
+----------------
 -- Tasks section
 
 -- Parses a single markdown list line. Returns nil when the line is not a list
@@ -158,11 +165,11 @@ local function parseListLine(line)
     }
     local openPos, closePos, state = rest:find("%[([^%]]*)%]")
     if openPos == 1 and state and #state == 1 then
-        local prefixLen = #indent + #marker + #separator
-        parsed.state = state
-        parsed.body = rest:sub(closePos + 1)
-        parsed.checkboxStart = prefixLen + openPos - 1
-        parsed.checkboxEnd = prefixLen + closePos - 1
+        local nextChar = rest:sub(closePos + 1, closePos + 1)
+        if nextChar == "" or nextChar:match("%s") then
+            parsed.state = state
+            parsed.body = rest:sub(closePos + 1)
+        end
     end
     return parsed
 end
@@ -188,8 +195,37 @@ local function nextTaskState(state)
     return " "
 end
 
+local function findTrailingDoneStamp(text)
+    local searchFrom = 1
+    while true do
+        local startPos = text:find("@done(", searchFrom, true)
+        if startPos == nil then return nil end
+        local openPos = startPos + 5
+        local depth = 0
+        local closePos = nil
+        for i = openPos, #text do
+            local ch = text:sub(i, i)
+            if ch == "(" then
+                depth = depth + 1
+            elseif ch == ")" then
+                depth = depth - 1
+                if depth == 0 then
+                    closePos = i
+                    break
+                end
+            end
+        end
+        if closePos ~= nil and text:sub(closePos + 1):match("^%s*$") then
+            return startPos, closePos
+        end
+        searchFrom = startPos + 1
+    end
+end
+
 local function stripDoneStamp(text)
-    return (text:gsub("%s*@done%([^%)]*%)%s*$", ""))
+    local startPos = findTrailingDoneStamp(text)
+    if startPos == nil then return text end
+    return (text:sub(1, startPos - 1):gsub("%s+$", ""))
 end
 
 local function getDoneStampFormat()
@@ -212,13 +248,12 @@ end
 
 local function applyDoneStamp(body, stamp)
     local trimmed = body:gsub("%s+$", "")
-    local tag = " @done(" .. stamp .. ")"
-    local replaced
-    trimmed, replaced = trimmed:gsub("%s*@done%([^%)]*%)%s*$", tag)
-    if replaced == 0 then
-        return trimmed .. tag
+    local tag = "@done(" .. stamp .. ")"
+    local startPos = findTrailingDoneStamp(trimmed)
+    if startPos ~= nil then
+        trimmed = trimmed:sub(1, startPos - 1):gsub("%s+$", "")
     end
-    return trimmed
+    return trimmed .. " " .. tag
 end
 
 local function getLineRange(bp)
@@ -254,6 +289,13 @@ local function clampLoc(bp, loc)
     local line = bp.Buf:Line(loc.Y)
     if line and loc.X > #line then
         loc.X = #line
+    end
+end
+
+local function shiftLocByDeltas(loc, deltas)
+    local delta = deltas[loc.Y]
+    if delta then
+        loc.X = math.max(0, loc.X + delta)
     end
 end
 
@@ -364,13 +406,17 @@ local function handleListContinuation(bp)
     end
     local content = parsed.state and parsed.body or parsed.rest
     if content:match("%S") == nil and getOption("enableListCleanup") then
-        bp.Buf:Replace(buffer.Loc(0, lineIndex - 1), buffer.Loc(#prevLine, lineIndex - 1), "")
         local currentLine = bp.Buf:Line(lineIndex)
         if currentLine and currentLine:match("^%s*$") then
-            bp.Buf:Replace(buffer.Loc(0, lineIndex), buffer.Loc(#currentLine, lineIndex), "")
+            -- Remove the empty list item line together with its newline so
+            -- exiting the list leaves a single blank line, not two.
+            bp.Buf:Remove(buffer.Loc(0, lineIndex - 1), buffer.Loc(#currentLine, lineIndex))
+            cursor.Y = lineIndex - 1
             cursor.X = 0
             cursor:Relocate()
             cursor:StoreVisualX()
+        else
+            bp.Buf:Replace(buffer.Loc(0, lineIndex - 1), buffer.Loc(#prevLine, lineIndex - 1), "")
         end
         return
     end
@@ -424,18 +470,25 @@ function indentLine(bp)
     local saved = saveSelection(bp)
     local changed = 0
     local unit = getIndentUnit(bp)
-    
+    local deltas = {}
+
     for y = startLine, endLine do
         local line = bp.Buf:Line(y)
         local parsed = parseListLine(line)
         if parsed then  -- list/task line
             local newIndent = parsed.indent .. unit
+            deltas[y] = #newIndent - #parsed.indent
             bp.Buf:Replace(buffer.Loc(0, y), buffer.Loc(#parsed.indent, y), newIndent)
             changed = changed + 1
         end
     end
-    
-    restoreSelection(bp, saved)
+    if saved then
+        shiftLocByDeltas(saved[1], deltas)
+        shiftLocByDeltas(saved[2], deltas)
+        restoreSelection(bp, saved)
+    else
+        shiftLocByDeltas(bp.Cursor, deltas)
+    end
     bp.Cursor:Relocate()
     return changed > 0  -- true if handled, false to pass through
 end
@@ -448,6 +501,7 @@ function outdentLine(bp)
     local saved = saveSelection(bp)
     local changed = 0
     local tabsize = bp.Buf.Settings["tabsize"] or 4
+    local deltas = {}
     
     for y = startLine, endLine do
         local line = bp.Buf:Line(y)
@@ -462,12 +516,19 @@ function outdentLine(bp)
                 local spacesToRemove = math.min(tabsize, indent:match("^ *"):len())
                 newIndent = indent:sub(spacesToRemove + 1)
             end
+            deltas[y] = #newIndent - #indent
             bp.Buf:Replace(buffer.Loc(0, y), buffer.Loc(#indent, y), newIndent)
             changed = changed + 1
         end
     end
     
-    restoreSelection(bp, saved)
+    if saved then
+        shiftLocByDeltas(saved[1], deltas)
+        shiftLocByDeltas(saved[2], deltas)
+        restoreSelection(bp, saved)
+    else
+        shiftLocByDeltas(bp.Cursor, deltas)
+    end
     bp.Cursor:Relocate()
     return changed > 0
 end
@@ -475,116 +536,150 @@ end
 ----------------
 -- Links section
 
-local function fileName(absolutePath)
-  local dir, file = filepath.Split(absolutePath)
-  return file
+local function getWikiLink(bp)
+  local line = bp.Buf:Line(bp.Cursor.Y)
+  if line == nil then return nil end
+
+  local cursor = bp.Cursor.X + 1
+  local best = nil
+  local searchFrom = 1
+  while true do
+    local openStart = line:find("[[", searchFrom, true)
+    if openStart == nil then break end
+    local closeStart = line:find("]]", openStart + 2, true)
+    if closeStart == nil then break end
+    local linkEnd = closeStart + 1
+    if cursor >= openStart and cursor <= linkEnd then
+      if best == nil or (linkEnd - openStart) < (best.finish - best.start) then
+        best = { start = openStart, finish = closeStart }
+      end
+    end
+    searchFrom = openStart + 1
+  end
+
+  if best == nil then return nil end
+  return line:sub(best.start + 2, best.finish - 1)
 end
 
-local function getWikiLink(bp)
-  local lineNo = bp.Cursor.Y
-  local colNo = bp.Cursor.X
-  local line = bp.Buf:Line(lineNo)
-
-  local startCol = nil
-  for i = colNo, 1, -1 do
-    local chunk = line:sub(i - 1, i)
-    if chunk == "[[" then
-      startCol = i + 1
-      break
+local function findForbiddenWikiLinkChar(segment)
+    -- restricted characters to prevent shell/cross-platform file name issues
+    local forbiddenWikiLinkChars = {
+        "*", "?", "$", "&", ":", ";", "|", "<", ">",
+        "[", "]", "`", "'", '"', "\\", "\t",
+        -- "(", ")", "{", "}", "#", 
+    }
+    for _, ch in ipairs(forbiddenWikiLinkChars) do
+        if segment:find(ch, 1, true) then
+            return ch
+        end
     end
-  end
-  if startCol == nil then return nil end
+    return nil
+end
 
-  local endCol = nil
-  for i = colNo, line:len(), 1 do
-    local chunk = line:sub(i + 1, i + 2)
-    if chunk == "]]" then
-      endCol = i
-      break
+local function validateWikiLink(link)
+    if link == nil or link == "" then
+        return nil
     end
-  end
-  if endCol == nil then return nil end
+    if link:match("^~/") or link:match("^[/\\]") or link:match("^%a:[/\\]") then
+        return "absolute wiki links are not supported"
+    end
+    if link == "." or link == ".." then
+        return "bare . or .. wiki links are not supported"
+    end
+    if link:sub(-1) == "/" then
+        return "wiki links to directories are not supported"
+    end
 
-  return line:sub(startCol, endCol)
+    for segment in link:gmatch("[^/]+") do
+        local first = segment:sub(1, 1)
+        if first == "-" or first == " " or first == "\t" then
+            return "wiki link filenames may not start with '-' or whitespace"
+        end
+        if segment:sub(-1) == " " or segment:sub(-1) == "\t" then
+            return "wiki link filenames may not end with whitespace"
+        end
+        local bad = findForbiddenWikiLinkChar(segment)
+        if bad then
+            return string.format("wiki link filename contains forbidden character %q", bad)
+        end
+    end
+
+    return nil
 end
 
 local function getLinkedFile(bp)
-  local link = getWikiLink(bp)
-  -- do not go to dir/
-  if link == nil or link:sub(-1) == "/" then return nil end
-  return link .. ".md"
+    local link = getWikiLink(bp)
+    if link == nil or link == "" then return nil end
+
+    local err = validateWikiLink(link)
+    if err then return nil, err end
+
+    local base = link:match("([^/\\]+)$") or link
+    local ext = base:match("%.([^%.]+)$")
+    -- adding `.md` if no `.` or only digits extension
+    -- so [[v1.2]] → v1.2.md  
+    if ext == nil or ext:match("^%d+$") then
+        return link .. ".md"
+    end
+    return link
 end
 
--- local function get_cwd()
---     local is_windows = package.config:sub(1,1) == "\\"
---     local cmd = is_windows and "cd" or "pwd"
---     local p = io.popen(cmd)
---     if not p then return nil end
---     local dir = p:read("*l")
---     p:close()
---     return dir
--- end
+local function fileExists(filePath)
+  local ok, info = pcall(go_os.Stat, filePath)
+  if ok then
+    return info ~= nil
+  end
+  if io and io.open then
+    local file = io.open(filePath, "r")
+    if file then
+      file:close()
+      return true
+    end
+  end
+  return false
+end
 
 local function getLocalDir(absolutePath)
-    -- local dir = get_cwd()
-    -- micro.InfoBar():Message("CWD: "..cwd..' / '..dir)
+    local dir = filepath.Dir(absolutePath)
+    local isAbsolute = dir:sub(1, 1) == "/" or dir:sub(1, 1) == "\\" or dir:match("^%a:[/\\]") ~= nil
+    if isAbsolute then
+        return dir
+    end
     local cwd, err = go_os.Getwd()
     if err ~= nil then
         micro.InfoBar():Error(err)
         return nil
     end
-    -- local dir, file = filepath.Split(absolutePath)
-    -- return dir:sub(cwd:len() + 2)
-    -- ^^^ can fail if cwd not a prefix (symlinks, mounts, trailing slash)
-    local dir = filepath.Dir(absolutePath)
-    local rel, err = filepath.Rel(cwd, dir)
-    -- micro.InfoBar():Message("getLocalDir: "..dir:sub(cwd:len() + 2)..' / '..dir..' / '..rel)
-    if err ~= nil then
-        return dir  -- fallback to absolute dir
-    end
-    return rel
+    return filepath.Join(cwd, dir)
 end
 
 function openLink(bp)
     if not isMarkdownFile(bp) then return false end
-    local file = getLinkedFile(bp)
-    local dir = getLocalDir(bp.Buf.AbsPath)
-    if file == nil or dir == nil then return true end
-
-    local linkOpenModes = {
-        tab = true,
-        hsplit = true,
-        vsplit = true,
-        disabled = true
-    }
-
     local mode = getValidatedOptionValue("linkOpenMode")
     if not mode or mode == "disabled" then
-        return true
+        return false
     end
 
-    -- bp:Save() -- TODO setting to save?
-    local filePath = filepath.Join(dir, file)
-    -- bp:HandleCommand("tab '" .. filePath .. "'")
-    -- bp:HandleCommand(mode .. " '" .. filePath .. "'")
-    bp:HandleCommand(string.format("%s %q", mode, filePath))
-    -- micro.InfoBar():Message("Link: open '" .. filePath .. "'")
+    local file, linkErr = getLinkedFile(bp)
+    if linkErr then
+        micro.InfoBar():Error("md_tasks: " .. linkErr)
+        return true
+    end
+    if file == nil then return false end
 
-    return false
-end
-
-function goBackLink(bp)
-    if not isMarkdownFile(bp) then return false end
     local dir = getLocalDir(bp.Buf.AbsPath)
-    if dir == nil then return true end
+    if dir == nil then return false end
 
-    -- bp:Save() -- TODO setting to save?
-    bp:Quit()
-    -- local path = filepath.Join(dir, fileName(bp.Buf.AbsPath))
-    -- micro.InfoBar():Message("Wiki: Saved \"" .. path .. "\"")
-    return false
+    local filePath = filepath.Join(dir, file)
+    if not fileExists(filePath) then
+        micro.InfoBar():Message(string.format("md_tasks: warning: %q does not exist; opening new buffer", filePath))
+    end
+    bp:HandleCommand(string.format("%s %q", mode, filePath))
+
+    return true
 end
 
+---------------
 -- Init section
 
 local function helpFileRegistered()
@@ -614,7 +709,7 @@ function init()
     getValidatedOptionValue("inProgressMarker")
     getValidatedOptionValue("linkOpenMode")
     -- debug
-    -- dbgLog("md_tasks init() completed")
+    dbgLog("md_tasks init() completed")
 end
 
 function postinit()
@@ -631,11 +726,9 @@ function postinit()
     config.TryBindKey("Tab", "lua:md_tasks.indentLine", false)
     config.TryBindKey("Shift-Tab", "lua:md_tasks.outdentLine", false)
 
-    -- open [[link]] in new tab -- TODO or split + setting
+    -- open [[link]] in new tab
     config.TryBindKey("F12", "lua:md_tasks.openLink", false)
-    -- [save and] close tab
-    config.TryBindKey("Shift-F12", "lua:md_tasks.goBackLink", false)
 
     -- debug
-    -- dbgLog("md_tasks postinit() completed")
+    dbgLog("md_tasks postinit() completed")
 end
