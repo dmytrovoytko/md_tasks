@@ -16,8 +16,8 @@ Press Enter after a list item:
 ### Task toggling
 `Alt-x` cycles the current line or every task in the selection:
 
-- Three-state (default): `[ ]` → `[~]` → `[x]` → `[ ]`
-- Two-state: set `inProgressMarker` to `""` to toggle `[ ]` ↔ `[x]`
+- Two-state (default): `[ ]` ↔ `[x]`.
+- Three-state: set `inProgressMarker` to `"/"` to toggle `[ ]` → `[/]` → `[x]` → `[ ]`.
 - Other custom states such as `[c]`, `[-]`, `[w]`, or `[p]` toggle to `[ ]`
 
 `inProgressMarker` must be empty or one printable ASCII character (not a space, `x`, `X`, `[`, or `]`). Invalid values show a warning and fall back to two-state behavior. When a done task (`[x]`/`[X]`) is toggled back to `[ ]`, a trailing `@done(...)` stamp is removed if `removeDoneStampOnUncheck` is enabled.
@@ -57,11 +57,10 @@ Press Enter after a list item:
 - If the linked file does not exist, a warning is shown and an empty buffer is opened so you can create it.
 - Filenames may contain internal spaces and relative subdirectories; `..` path segments are allowed, but bare `.`/`..` links are rejected.
 - Parentheses, braces, `#`, and `~` are allowed.
-- Absolute links (`/...`, `~/...`, `C:/...`) and links ending in `/` are rejected.
-- Path segments may not start with `-` or whitespace, or end with whitespace.
-- Reject these characters: `*`, `?`, `$`, `&`, `:`, `;`, `|`, `<`, `>`, `[`, `]`, backtick, `'`, `"`, `\`, and tab.
+- Absolute links (`/...`, `~/...`, `C:\...`) and links ending in `/` are rejected.
+- Path segments may not start with `-`, space or tab, nor end with space or tab.
+- These characters are rejected: `*`, `?`, `$`, `&`, `:`, `;`, `|`, `<`, `>`, `[`, `]`, backtick, `'`, `"`, `\`, and tab.
 - Invalid links show an error and are not opened.
-
 
 ## Keybindings
 
@@ -69,12 +68,12 @@ All features are bound directly as Lua functions (no command palette entries):
 
 | Key | Function | Description |
 | --- | --- | --- |
-| `Alt-x` | `md_tasks.toggleTask` | Cycle task state (`[ ]` → `[~]` → `[x]` → `[ ]`) |
+| `Alt-x` | `md_tasks.toggleTask` | Cycle task state: `[ ]` ↔ `[x]` by default, or `[ ]` → `[/]` → `[x]` → `[ ]` with three-state |
 | `Alt-c` | `md_tasks.completeTask` | Mark task done with `@done(...)` timestamp |
 | `Alt-t` | `md_tasks.makeTask` | Convert list item to task (`[ ]`) |
+| `F12` | `md_tasks.openLink` | Open `[[wiki link]]` in split |
 | `Tab` | `md_tasks.indentLine` | Indent list/task line (uses buffer tab settings) |
 | `Shift-Tab` | `md_tasks.outdentLine` | Outdent list/task line |
-| `F12` | `md_tasks.openLink` | Open `[[wiki link]]` in split |
 
 Alternative keybindings (not bound by default, you can add to your keybindings):
 - `Alt+]` - Indent (alternative to `Tab`)
@@ -93,7 +92,7 @@ Use `set` to change these global options:
 
 | Option | Default | Purpose |
 | --- | --- | --- |
-| `md_tasks.inProgressMarker` | `"~"` | Empty string for two-state tasks; otherwise one printable ASCII character (not a space, `x`, `X`, `[`, or `]`) for three-state tasks. |
+| `md_tasks.inProgressMarker` | `""` | Empty string for two-state `[ ]` ↔ `[x]`; otherwise one printable ASCII character (not a space, `x`, `X`, `[`, or `]`) for three-state tasks. |
 | `md_tasks.doneStampFormat` | `"%Y-%m-%d %H:%M"` | Lua `os.date` format for the local-time timestamp inside `@done(...)`. |
 | `md_tasks.removeDoneStampOnUncheck` | `true` | Remove `@done(...)` when unchecking a done task. |
 | `md_tasks.enableListContinuation` | `true` | Enable Enter-based list/task continuation. |
@@ -104,15 +103,20 @@ Use `set` to change these global options:
 Examples:
 
 ```
-set md_tasks.inProgressMarker "/"
 set md_tasks.doneStampFormat "%Y-%m-%d %H:%M"
 set md_tasks.removeDoneStampOnUncheck false
 ```
 
-For classic two-state tasks:
+For classic two-state tasks (default):
 
 ```
 set md_tasks.inProgressMarker ""
+```
+
+Enable three-state tasks with `[/]`:
+
+```
+set md_tasks.inProgressMarker "/"
 ```
 
 Date-only completion timestamps:
@@ -123,7 +127,7 @@ set md_tasks.doneStampFormat "%Y-%m-%d"
 
 ## Supported syntax
 
-- Unordered: `- [ ] task`, `* [~] task`, `+ [x] task`
+- Unordered: `- [ ] task`, `* [/] task`, `+ [x] task`
 - Ordered: `1. [ ] task`, `1) [x] task`
 - Done states: `[x]` and `[X]`
 - States other than `[ ]`, `[x]`/`[X]`, or the configured in-progress marker (for example `[c]`, `[-]`, `[w]`, `[p]`, `[d]`) toggle to `[ ]`.

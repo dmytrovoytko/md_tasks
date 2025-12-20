@@ -1,4 +1,4 @@
-# md_tasks (Micro Plugin)
+# Markdown tasks (Micro text editor plugin)
 
 A focused Micro plugin for GFM task lists and Markdown list editing. It activates in Markdown buffers, including buffers whose filetype is manually set to Markdown.
 
@@ -10,8 +10,8 @@ A focused Micro plugin for GFM task lists and Markdown list editing. It activate
   - Task items continue with a new unchecked `[ ]` task.
   - Pressing Enter on an empty item removes the dangling marker so you can exit the list.
 - **Configurable task toggle** - current line or selection:
-  - Three-state (default): `[ ]` → `[~]` → `[x]` → `[ ]`.
-  - Two-state: set `inProgressMarker` to `""` to toggle `[ ]` ↔ `[x]`.
+  - Two-state (default): `[ ]` ↔ `[x]`.
+  - Three-state: set `inProgressMarker` to `"/"` to toggle `[ ]` → `[/]` → `[x]` → `[ ]`.
   - Other custom states such as `[c]`, `[-]`, `[w]`, or `[p]` toggle to `[ ]`.
   - `inProgressMarker` must be empty or one printable ASCII character (not a space, `x`, `X`, `[`, or `]`). Invalid values show a warning and fall back to two-state behavior.
   - Completed tasks lose an existing trailing `@done(...)` stamp when toggled back to `[ ]` (configurable).
@@ -43,9 +43,9 @@ A focused Micro plugin for GFM task lists and Markdown list editing. It activate
   - If the linked file does not exist, a warning is shown and an empty buffer is opened so you can create it.
   - Filenames may contain internal spaces and relative subdirectories; `..` path segments are allowed, but bare `.`/`..` links are rejected.
   - Parentheses, braces, `#`, and `~` are allowed.
-  - Absolute links (`/...`, `~/...`, `C:/...`) and links ending in `/` are rejected.
-  - Path segments may not start with `-` or whitespace, or end with whitespace.
-  - Reject these characters: `*`, `?`, `$`, `&`, `:`, `;`, `|`, `<`, `>`, `[`, `]`, backtick, `'`, `"`, `\`, and tab.
+  - Absolute links (`/...`, `~/...`, `C:\...`) and links ending in `/` are rejected.
+  - Path segments may not start with `-`, space or tab, nor end with space or tab.
+  - These characters are rejected: `*`, `?`, `$`, `&`, `:`, `;`, `|`, `<`, `>`, `[`, `]`, backtick, `'`, `"`, `\`, and tab.
   - Invalid links show an error and are not opened.
   - Configure with `md_tasks.linkOpenMode`
   - Default keybinding: `F12`.
@@ -67,7 +67,7 @@ All features are bound directly as Lua functions (no command palette entries):
 
 | Key | Function | Description |
 | --- | --- | --- |
-| `Alt-x` | `md_tasks.toggleTask` | Cycle task state (`[ ]` → `[~]` → `[x]` → `[ ]`) |
+| `Alt-x` | `md_tasks.toggleTask` | Cycle task state: `[ ]` ↔ `[x]` by default, or `[ ]` → `[/]` → `[x]` → `[ ]` with three-state |
 | `Alt-c` | `md_tasks.completeTask` | Mark task done with `@done(...)` timestamp |
 | `Alt-t` | `md_tasks.makeTask` | Convert list item to task (`[ ]`) |
 | `Tab` | `md_tasks.indentLine` | Indent list/task line (uses buffer tab settings) |
@@ -91,7 +91,7 @@ All options are global and are set with `set` or configured in `settings.json`.
 
 | Option | Default | Purpose |
 | --- | --- | --- |
-| `md_tasks.inProgressMarker` | `"~"` | Empty string for two-state `[ ]` ↔ `[x]`; otherwise one printable ASCII character (not a space, `x`, `X`, `[`, or `]`) for three-state tasks. |
+| `md_tasks.inProgressMarker` | `""` | Empty string for two-state `[ ]` ↔ `[x]`; otherwise one printable ASCII character (not a space, `x`, `X`, `[`, or `]`) for three-state tasks. |
 | `md_tasks.doneStampFormat` | `"%Y-%m-%d %H:%M"` | Lua `os.date` format for the local-time timestamp inside `@done(...)`. |
 | `md_tasks.removeDoneStampOnUncheck` | `true` | Removes a trailing `@done(...)` when a done task is toggled back to `[ ]`. |
 | `md_tasks.enableListContinuation` | `true` | Enables automatic list/task continuation on Enter. |
@@ -102,15 +102,20 @@ All options are global and are set with `set` or configured in `settings.json`.
 Examples:
 
 ```
-set md_tasks.inProgressMarker "/"
 set md_tasks.doneStampFormat "%Y-%m-%d %H:%M"
 set md_tasks.removeDoneStampOnUncheck false
 ```
 
-For classic two-state tasks:
+For classic two-state tasks (default):
 
 ```
 set md_tasks.inProgressMarker ""
+```
+
+Enable three-state tasks with `[/]`:
+
+```
+set md_tasks.inProgressMarker "/"
 ```
 
 Date-only completion timestamps:
@@ -121,7 +126,7 @@ set md_tasks.doneStampFormat "%Y-%m-%d"
 
 ## Task syntax
 
-- Unordered: `- [ ] task`, `* [~] task`, `+ [x] task`
+- Unordered: `- [ ] task`, `* [/] task`, `+ [x] task`
 - Ordered: `1. [ ] task`, `1) [x] task`
 - Done states: `[x]` and `[X]`
 - States other than `[ ]`, `[x]`/`[X]`, or the configured in-progress marker (for example `[c]`, `[-]`, `[w]`, `[p]`, `[d]`) toggle to `[ ]`.
@@ -132,8 +137,8 @@ Blockquote-prefixed tasks (`> - [ ] ...`) and list renumbering after indentation
 - `Alt-x` - Toggle task
 - `Alt-c` - Complete task
 - `Alt-t` - Make list item a task
-- `Tab` / `Shift-Tab` - Indent/outdent list lines
 - `F12` - Open wiki link
+- `Tab` / `Shift-Tab` - Indent/outdent list lines
 - `Alt+]` / `Alt+[` - Alternative indent/outdent (not bound by default)
 
 ## Conflicts

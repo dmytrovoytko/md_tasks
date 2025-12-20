@@ -13,7 +13,7 @@ local go_os = import("os")
 local pluginName = "md_tasks"
 
 local defaultOptions = {
-    inProgressMarker = "~",
+    inProgressMarker = "",
     doneStampFormat = "%Y-%m-%d %H:%M",
     removeDoneStampOnUncheck = true,
     enableSmartIndent = true,
@@ -67,6 +67,7 @@ local function validateOptionValue(optionName, raw)
                 optionName, raw)
         end
         if raw == "" or raw == "disable" or raw == "disabled" then
+            -- prevent simple inaccuracy disable/disabled
             return "disabled", nil
         end
 
@@ -78,7 +79,7 @@ local function validateOptionValue(optionName, raw)
 
         if not linkOpenModes[raw] then
             return "vsplit", string.format(
-                "md_tasks.%s  must be 'tab'/'hsplit'/'vsplit'/'disabled' (got %q); using 'vsplit'",
+                "md_tasks.%s must be 'tab'/'hsplit'/'vsplit'/'disabled' (got %q); using 'vsplit'",
                 optionName, raw)
         end
         -- otherwise return raw - below
@@ -465,7 +466,7 @@ end
 function indentLine(bp)
     if not isMarkdownFile(bp) then return false end
     if not getOption("enableSmartIndent") then return false end
-    
+
     local startLine, endLine = getLineRange(bp)
     local saved = saveSelection(bp)
     local changed = 0
@@ -496,13 +497,13 @@ end
 function outdentLine(bp)
     if not isMarkdownFile(bp) then return false end
     if not getOption("enableSmartIndent") then return false end
-    
+
     local startLine, endLine = getLineRange(bp)
     local saved = saveSelection(bp)
     local changed = 0
     local tabsize = bp.Buf.Settings["tabsize"] or 4
     local deltas = {}
-    
+
     for y = startLine, endLine do
         local line = bp.Buf:Line(y)
         local parsed = parseListLine(line)
@@ -521,7 +522,7 @@ function outdentLine(bp)
             changed = changed + 1
         end
     end
-    
+
     if saved then
         shiftLocByDeltas(saved[1], deltas)
         shiftLocByDeltas(saved[2], deltas)
@@ -566,7 +567,7 @@ local function findForbiddenWikiLinkChar(segment)
     local forbiddenWikiLinkChars = {
         "*", "?", "$", "&", ":", ";", "|", "<", ">",
         "[", "]", "`", "'", '"', "\\", "\t",
-        -- "(", ")", "{", "}", "#", 
+        -- "(", ")", "{", "}", "#",
     }
     for _, ch in ipairs(forbiddenWikiLinkChars) do
         if segment:find(ch, 1, true) then
@@ -617,7 +618,7 @@ local function getLinkedFile(bp)
     local base = link:match("([^/\\]+)$") or link
     local ext = base:match("%.([^%.]+)$")
     -- adding `.md` if no `.` or only digits extension
-    -- so [[v1.2]] → v1.2.md  
+    -- so [[v1.2]] -> v1.2.md
     if ext == nil or ext:match("^%d+$") then
         return link .. ".md"
     end
@@ -713,9 +714,9 @@ function init()
 end
 
 function postinit()
-    -- helpfile and bindings in posinit to survive config.Reload() in other plugins
+    -- helpfile and bindings in postinit to survive config.Reload() in other plugins
     registerHelpFile()
-    -- toggle task (default `[ ]` → `[~]` → `[x]` → `[ ]`)
+    -- toggle task (default: `[ ]` ↔ `[x]`, with inProgressMarker "/": `[ ]` → `[~]` → `[x]` → `[ ]`)
     config.TryBindKey("Alt-x", "lua:md_tasks.toggleTask", false)
     -- complete task (`[x] @done(TIMESTAMP)`)
     config.TryBindKey("Alt-c", "lua:md_tasks.completeTask", false)
