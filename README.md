@@ -35,6 +35,14 @@ A focused Micro plugin for GFM task lists and Markdown list editing. It activate
   - Unindent stops at zero.
   - Default keybindings: `Tab`/`Shift-Tab` (or you may prefer `Alt+]`/`Alt+[`).
   - Disable with `md_tasks.enableSmartIndent = false` to avoid conflicts.
+- **Join list items** - current line or selection:
+  - Joins consecutive list/task items into one line.
+  - Keeps the first item's marker and task state; removes subsequent markers, task checkboxes, and indentation.
+  - Joins item bodies with a single space.
+  - Stops at the first non-list or blank line.
+  - With a selection, joins selected consecutive list items into the first selected line.
+  - Ordered-list renumbering is not performed after joining in this version.
+  - Default keybinding: `Alt-j`.
 - **Wiki links** - Open `[[wiki link]]`:
   - Opens link in split (configurable: `tab`/`hsplit`/`vsplit`/`disabled`)
   - Works when the cursor is anywhere inside `[[` `]]`, including on the brackets.
@@ -137,6 +145,7 @@ Blockquote-prefixed tasks (`> - [ ] ...`) and list renumbering after indentation
 - `Alt-x` - Toggle task
 - `Alt-c` - Complete task
 - `Alt-t` - Make list item a task
+- `Alt-j` - Join list/task items
 - `F12` - Open wiki link
 - `Tab` / `Shift-Tab` - Indent/outdent list lines
 - `Alt+]` / `Alt+[` - Alternative indent/outdent (not bound by default)

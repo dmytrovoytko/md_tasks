@@ -47,6 +47,24 @@ Press Enter after a list item:
 - Unindent stops at zero indent level.
 - Disable with `md_tasks.enableSmartIndent = false` if conflicting with other plugins.
 
+### Join list items
+`Alt-j` joins the current list/task item with the following consecutive list/task item(s):
+
+- Keeps the first item's marker and task state.
+- Removes subsequent markers, task checkboxes, and indentation.
+- Joins item bodies with a single space.
+- Stops at the first non-list or blank line.
+- With a selection, joins selected consecutive list items into the first selected line.
+- Moves the cursor to the end of the joined line.
+- Ordered-list renumbering after joining is not performed in this version.
+
+Example:
+  - [ ] one
+  - [ ] two
+
+becomes:
+  - [ ] one two
+
 ### Wiki links
 `F12` on `[[wiki link]]`:
 
@@ -71,6 +89,7 @@ All features are bound directly as Lua functions (no command palette entries):
 | `Alt-x` | `md_tasks.toggleTask` | Cycle task state: `[ ]` ↔ `[x]` by default, or `[ ]` → `[/]` → `[x]` → `[ ]` with three-state |
 | `Alt-c` | `md_tasks.completeTask` | Mark task done with `@done(...)` timestamp |
 | `Alt-t` | `md_tasks.makeTask` | Convert list item to task (`[ ]`) |
+| `Alt-j` | `md_tasks.joinListItems` | Join current/selected list items into one line |
 | `F12` | `md_tasks.openLink` | Open `[[wiki link]]` in split |
 | `Tab` | `md_tasks.indentLine` | Indent list/task line (uses buffer tab settings) |
 | `Shift-Tab` | `md_tasks.outdentLine` | Outdent list/task line |

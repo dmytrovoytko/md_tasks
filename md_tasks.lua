@@ -534,6 +534,60 @@ function outdentLine(bp)
     return changed > 0
 end
 
+function joinListItems(bp)
+    if not isMarkdownFile(bp) then return false end
+
+    local startLine, endLine = getLineRange(bp)
+    local firstLine = bp.Buf:Line(startLine)
+    local first = parseListLine(firstLine)
+    if not first then return false end
+
+    if startLine == endLine then
+        endLine = startLine + 1
+    end
+
+    local lastY = startLine
+    local parts = {}
+    for y = startLine + 1, endLine do
+        local line = bp.Buf:Line(y)
+        if not line or line:match("^%s*$") then break end
+
+        local parsed = parseListLine(line)
+        if not parsed then break end
+
+        local body = parsed.state and parsed.body or parsed.rest
+        body = body:gsub("^%s+", ""):gsub("%s+$", "")
+        if body ~= "" then
+            parts[#parts + 1] = body
+        end
+        lastY = y
+    end
+
+    if lastY == startLine then return false end
+
+    local joined = firstLine
+    if #parts > 0 then
+        joined = joined:gsub("%s+$", "") .. " " .. table.concat(parts, " ")
+    end
+
+    local lastLine = bp.Buf:Line(lastY) or ""
+    -- bp.Buf:MultipleReplace({
+    --     {
+    --         Text = joined,
+    --         Start = buffer.Loc(0, startLine),
+    --         End = buffer.Loc(#lastLine, lastY),
+    --     }
+    -- })
+    bp.Buf:Replace(buffer.Loc(0, startLine), buffer.Loc(#lastLine, lastY), joined)
+
+    bp.Cursor:ResetSelection()
+    bp.Cursor.X = #joined
+    bp.Cursor.Y = startLine
+    bp.Cursor:Relocate()
+    bp.Cursor:StoreVisualX()
+    return true
+end
+
 ----------------
 -- Links section
 
@@ -722,6 +776,8 @@ function postinit()
     config.TryBindKey("Alt-c", "lua:md_tasks.completeTask", false)
     -- make list item a task (`- ` → `- [ ] `)
     config.TryBindKey("Alt-t", "lua:md_tasks.makeTask", false)
+    -- join current+next/selected list items
+    config.TryBindKey("Alt-j", "lua:md_tasks.joinListItems", false)
 
     -- indent/outdent
     config.TryBindKey("Tab", "lua:md_tasks.indentLine", false)
