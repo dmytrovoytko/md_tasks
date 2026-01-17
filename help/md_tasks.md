@@ -56,6 +56,7 @@ Press Enter after a list item:
 - Stops at the first non-list or blank line.
 - With a selection, joins selected consecutive list items into the first selected line.
 - Moves the cursor to the end of the joined line.
+- Multi-line selection joins are applied as one undo step.
 - Ordered-list renumbering after joining is not performed in this version.
 
 Example:
@@ -80,6 +81,10 @@ becomes:
 - These characters are rejected: `*`, `?`, `$`, `&`, `:`, `;`, `|`, `<`, `>`, `[`, `]`, backtick, `'`, `"`, `\`, and tab.
 - Invalid links show an error and are not opened.
 
+## Undo behavior
+
+Multi-line actions (toggle, complete, make task, indent/outdent, and join) are applied as a single undo step, so `Ctrl-Z` restores the whole selection at once.
+
 ## Keybindings
 
 All features are bound directly as Lua functions (no command palette entries):
@@ -89,7 +94,7 @@ All features are bound directly as Lua functions (no command palette entries):
 | `Alt-x` | `md_tasks.toggleTask` | Cycle task state: `[ ]` ↔ `[x]` by default, or `[ ]` → `[/]` → `[x]` → `[ ]` with three-state |
 | `Alt-c` | `md_tasks.completeTask` | Mark task done with `@done(...)` timestamp |
 | `Alt-t` | `md_tasks.makeTask` | Convert list item to task (`[ ]`) |
-| `Alt-j` | `md_tasks.joinListItems` | Join current/selected list items into one line |
+| `Alt-j` | `md_tasks.joinListItems` | Join current/selected list/task items into one line |
 | `F12` | `md_tasks.openLink` | Open `[[wiki link]]` in split |
 | `Tab` | `md_tasks.indentLine` | Indent list/task line (uses buffer tab settings) |
 | `Shift-Tab` | `md_tasks.outdentLine` | Outdent list/task line |

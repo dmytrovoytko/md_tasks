@@ -2,7 +2,7 @@
 -- Implements a shared task/list parser, smart list continuation,
 -- configurable two/three-state toggling, and @done completion stamps.
 
--- VERSION = "0.2.0"
+-- VERSION = "0.3.0"
 
 local micro = import("micro")
 local buffer = import("micro/buffer")
@@ -313,13 +313,41 @@ local function restoreSelection(bp, saved)
     clampLoc(bp, sel[2])
 end
 
+local function applyRangeEdit(bp, startLine, endLine, newLines)
+    local oldLines = {}
+    for y = startLine, endLine do
+        oldLines[#oldLines + 1] = bp.Buf:Line(y) or ""
+    end
+    if #newLines ~= #oldLines then
+        return false
+    end
+    local deltas = {}
+    for i, newLine in ipairs(newLines) do
+        local oldLine = oldLines[i]
+        if newLine ~= oldLine then
+            local y = startLine + i - 1
+            deltas[#deltas + 1] = {
+                Text = newLine,
+                Start = buffer.Loc(0, y),
+                End = buffer.Loc(#oldLine, y),
+            }
+        end
+    end
+    if #deltas == 0 then
+        return false
+    end
+    bp.Buf:MultipleReplace(deltas)
+    return true
+end
+
 function toggleTask(bp)
     if not isMarkdownFile(bp) then return false end
     local startLine, endLine = getLineRange(bp)
     local saved = saveSelection(bp)
     local changed = 0
+    local newLines = {}
     for y = startLine, endLine do
-        local line = bp.Buf:Line(y)
+        local line = bp.Buf:Line(y) or ""
         local parsed = parseListLine(line)
         if parsed and parsed.state then
             local newState = nextTaskState(parsed.state)
@@ -327,11 +355,15 @@ function toggleTask(bp)
             if isDoneState(parsed.state) and newState == " " and getOption("removeDoneStampOnUncheck") then
                 body = stripDoneStamp(body)
             end
-            local newLine = parsed.indent .. parsed.marker .. parsed.separator ..
+            newLines[#newLines + 1] = parsed.indent .. parsed.marker .. parsed.separator ..
                 "[" .. newState .. "]" .. body
-            bp.Buf:Replace(buffer.Loc(0, y), buffer.Loc(#line, y), newLine)
             changed = changed + 1
+        else
+            newLines[#newLines + 1] = line
         end
+    end
+    if changed > 0 then
+        applyRangeEdit(bp, startLine, endLine, newLines)
     end
     restoreSelection(bp, saved)
     bp.Cursor:Relocate()
@@ -347,17 +379,22 @@ function completeTask(bp)
     local saved = saveSelection(bp)
     local stamp
     local changed = 0
+    local newLines = {}
     for y = startLine, endLine do
-        local line = bp.Buf:Line(y)
+        local line = bp.Buf:Line(y) or ""
         local parsed = parseListLine(line)
         if parsed and parsed.state then
             stamp = stamp or formatDoneStamp()
             local body = applyDoneStamp(parsed.body, stamp)
-            local newLine = parsed.indent .. parsed.marker .. parsed.separator ..
+            newLines[#newLines + 1] = parsed.indent .. parsed.marker .. parsed.separator ..
                 "[x]" .. body
-            bp.Buf:Replace(buffer.Loc(0, y), buffer.Loc(#line, y), newLine)
             changed = changed + 1
+        else
+            newLines[#newLines + 1] = line
         end
+    end
+    if changed > 0 then
+        applyRangeEdit(bp, startLine, endLine, newLines)
     end
     restoreSelection(bp, saved)
     bp.Cursor:Relocate()
@@ -372,19 +409,23 @@ function makeTask(bp)
     local startLine, endLine = getLineRange(bp)
     local saved = saveSelection(bp)
     local changed = 0
+    local newLines = {}
     for y = startLine, endLine do
-        local line = bp.Buf:Line(y)
+        local line = bp.Buf:Line(y) or ""
         local parsed = parseListLine(line)
         if parsed and not parsed.state then
-            local newLine
             if parsed.body and parsed.body:match("%S") then
-                newLine = parsed.indent .. parsed.marker .. parsed.separator .. "[ ] " .. parsed.body
+                newLines[#newLines + 1] = parsed.indent .. parsed.marker .. parsed.separator .. "[ ] " .. parsed.body
             else
-                newLine = parsed.indent .. parsed.marker .. parsed.separator .. "[ ] "
+                newLines[#newLines + 1] = parsed.indent .. parsed.marker .. parsed.separator .. "[ ] "
             end
-            bp.Buf:Replace(buffer.Loc(0, y), buffer.Loc(#line, y), newLine)
             changed = changed + 1
+        else
+            newLines[#newLines + 1] = line
         end
+    end
+    if changed > 0 then
+        applyRangeEdit(bp, startLine, endLine, newLines)
     end
     restoreSelection(bp, saved)
     bp.Cursor:Relocate()
@@ -472,16 +513,22 @@ function indentLine(bp)
     local changed = 0
     local unit = getIndentUnit(bp)
     local deltas = {}
+    local newLines = {}
 
     for y = startLine, endLine do
-        local line = bp.Buf:Line(y)
+        local line = bp.Buf:Line(y) or ""
         local parsed = parseListLine(line)
         if parsed then  -- list/task line
             local newIndent = parsed.indent .. unit
+            newLines[#newLines + 1] = newIndent .. line:sub(#parsed.indent + 1)
             deltas[y] = #newIndent - #parsed.indent
-            bp.Buf:Replace(buffer.Loc(0, y), buffer.Loc(#parsed.indent, y), newIndent)
             changed = changed + 1
+        else
+            newLines[#newLines + 1] = line
         end
+    end
+    if changed > 0 then
+        applyRangeEdit(bp, startLine, endLine, newLines)
     end
     if saved then
         shiftLocByDeltas(saved[1], deltas)
@@ -503,9 +550,10 @@ function outdentLine(bp)
     local changed = 0
     local tabsize = bp.Buf.Settings["tabsize"] or 4
     local deltas = {}
+    local newLines = {}
 
     for y = startLine, endLine do
-        local line = bp.Buf:Line(y)
+        local line = bp.Buf:Line(y) or ""
         local parsed = parseListLine(line)
         if parsed and #parsed.indent > 0 then
             local indent = parsed.indent
@@ -517,10 +565,15 @@ function outdentLine(bp)
                 local spacesToRemove = math.min(tabsize, indent:match("^ *"):len())
                 newIndent = indent:sub(spacesToRemove + 1)
             end
+            newLines[#newLines + 1] = newIndent .. line:sub(#indent + 1)
             deltas[y] = #newIndent - #indent
-            bp.Buf:Replace(buffer.Loc(0, y), buffer.Loc(#indent, y), newIndent)
             changed = changed + 1
+        else
+            newLines[#newLines + 1] = line
         end
+    end
+    if changed > 0 then
+        applyRangeEdit(bp, startLine, endLine, newLines)
     end
 
     if saved then

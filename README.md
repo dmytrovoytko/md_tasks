@@ -15,24 +15,28 @@ A focused Micro plugin for GFM task lists and Markdown list editing. It activate
   - Other custom states such as `[c]`, `[-]`, `[w]`, or `[p]` toggle to `[ ]`.
   - `inProgressMarker` must be empty or one printable ASCII character (not a space, `x`, `X`, `[`, or `]`). Invalid values show a warning and fall back to two-state behavior.
   - Completed tasks lose an existing trailing `@done(...)` stamp when toggled back to `[ ]` (configurable).
+  - Multi-line selection edits are applied as one undo step.
   - Default keybinding: `Alt-x`.
 - **Complete task** - current line or selection:
   - Marks tasks as `[x]` and appends a trailing `@done(...)` timestamp.
   - Uses local time formatted by `doneStampFormat`.
   - Refreshes an existing trailing `@done(...)` instead of adding a duplicate.
   - Non-task lines are skipped.
+  - Multi-line selection edits are applied as one undo step.
   - Default keybinding: `Alt-c`.
 - **Make task** - current line or selection:
   - Converts a list item that is not a task into an open task (`[ ]`).
   - For empty list items (e.g., `- `), adds `[ ] ` (e.g., `- [ ] `).
   - For list items with text (e.g., `- item`), prepends `[ ]` (e.g., `- [ ] item`).
   - Works on the current line or a selection.
+  - Multi-line selection edits are applied as one undo step.
   - Default keybinding: `Alt-t`.
 - **Smart indent/outdent** - current line or selection:
   - Indents/unindents list and task lines, preserving list structure.
   - Uses buffer's `tabstospaces`/`tabsize` settings.
   - Ordered lists: indentation only, no renumbering.
   - Unindent stops at zero.
+  - Multi-line selection edits are applied as one undo step.
   - Default keybindings: `Tab`/`Shift-Tab` (or you may prefer `Alt+]`/`Alt+[`).
   - Disable with `md_tasks.enableSmartIndent = false` to avoid conflicts.
 - **Join list items** - current line or selection:
@@ -41,6 +45,8 @@ A focused Micro plugin for GFM task lists and Markdown list editing. It activate
   - Joins item bodies with a single space.
   - Stops at the first non-list or blank line.
   - With a selection, joins selected consecutive list items into the first selected line.
+  - Moves the cursor to the end of the joined line.
+  - Multi-line selection joins are applied as one undo step.
   - Ordered-list renumbering is not performed after joining in this version.
   - Default keybinding: `Alt-j`.
 - **Wiki links** - Open `[[wiki link]]`:
@@ -78,9 +84,10 @@ All features are bound directly as Lua functions (no command palette entries):
 | `Alt-x` | `md_tasks.toggleTask` | Cycle task state: `[ ]` ↔ `[x]` by default, or `[ ]` → `[/]` → `[x]` → `[ ]` with three-state |
 | `Alt-c` | `md_tasks.completeTask` | Mark task done with `@done(...)` timestamp |
 | `Alt-t` | `md_tasks.makeTask` | Convert list item to task (`[ ]`) |
+| `Alt-j` | `md_tasks.joinListItems` | Join current/selected list/task items into one line |
+| `F12` | `md_tasks.openLink` | Open `[[wiki link]]` in split |
 | `Tab` | `md_tasks.indentLine` | Indent list/task line (uses buffer tab settings) |
 | `Shift-Tab` | `md_tasks.outdentLine` | Outdent list/task line |
-| `F12` | `md_tasks.openLink` | Open `[[wiki link]]` in split |
 
 Alternative keybindings (not bound by default, you can add to your keybindings):
 - `Alt+]` - Indent (alternative to `Tab`)
@@ -92,6 +99,10 @@ bind Alt-] "lua:md_tasks.indentLine"
 ```
 
 To disable default indent/outdent keybindings, set the option `enableSmartIndent` to `false` or rebind the keys in your config.
+
+## Undo behavior
+
+Multi-line actions (toggle, complete, make task, indent/outdent, and join) are applied as a single undo step, so `Ctrl-Z` restores the whole selection at once.
 
 ## Options
 
