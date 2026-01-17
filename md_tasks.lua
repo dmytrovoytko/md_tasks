@@ -300,6 +300,13 @@ local function shiftLocByDeltas(loc, deltas)
     end
 end
 
+local function shiftLocByInsertions(loc, insertions)
+    local insertion = insertions[loc.Y]
+    if insertion and loc.X >= insertion.X then
+        loc.X = loc.X + insertion.Delta
+    end
+end
+
 local function restoreSelection(bp, saved)
     if not saved then
         return
@@ -380,14 +387,17 @@ function completeTask(bp)
     local stamp
     local changed = 0
     local newLines = {}
+    local insertions = {}
     for y = startLine, endLine do
         local line = bp.Buf:Line(y) or ""
         local parsed = parseListLine(line)
         if parsed and parsed.state then
             stamp = stamp or formatDoneStamp()
             local body = applyDoneStamp(parsed.body, stamp)
-            newLines[#newLines + 1] = parsed.indent .. parsed.marker .. parsed.separator ..
+            local newLine = parsed.indent .. parsed.marker .. parsed.separator ..
                 "[x]" .. body
+            newLines[#newLines + 1] = newLine
+            insertions[y] = { X = #line, Delta = #newLine - #line }
             changed = changed + 1
         else
             newLines[#newLines + 1] = line
@@ -396,7 +406,13 @@ function completeTask(bp)
     if changed > 0 then
         applyRangeEdit(bp, startLine, endLine, newLines)
     end
-    restoreSelection(bp, saved)
+    if saved then
+        shiftLocByInsertions(saved[1], insertions)
+        shiftLocByInsertions(saved[2], insertions)
+        restoreSelection(bp, saved)
+    else
+        shiftLocByInsertions(bp.Cursor, insertions)
+    end
     bp.Cursor:Relocate()
     if changed == 0 then
         micro.InfoBar():Message("md_tasks: no tasks found")
@@ -408,16 +424,21 @@ function makeTask(bp)
     if not isMarkdownFile(bp) then return false end
     local startLine, endLine = getLineRange(bp)
     local saved = saveSelection(bp)
+    local cursor = { X = bp.Cursor.X, Y = bp.Cursor.Y }
+    local taskPrefix = "[ ] "
     local changed = 0
     local newLines = {}
+    local insertions = {}
     for y = startLine, endLine do
         local line = bp.Buf:Line(y) or ""
         local parsed = parseListLine(line)
         if parsed and not parsed.state then
+            local prefix = parsed.indent .. parsed.marker .. parsed.separator
+            insertions[y] = { X = #prefix, Delta = #taskPrefix }
             if parsed.body and parsed.body:match("%S") then
-                newLines[#newLines + 1] = parsed.indent .. parsed.marker .. parsed.separator .. "[ ] " .. parsed.body
+                newLines[#newLines + 1] = prefix .. taskPrefix .. parsed.body
             else
-                newLines[#newLines + 1] = parsed.indent .. parsed.marker .. parsed.separator .. "[ ] "
+                newLines[#newLines + 1] = prefix .. taskPrefix
             end
             changed = changed + 1
         else
@@ -427,8 +448,17 @@ function makeTask(bp)
     if changed > 0 then
         applyRangeEdit(bp, startLine, endLine, newLines)
     end
-    restoreSelection(bp, saved)
+    if saved then
+        shiftLocByInsertions(saved[1], insertions)
+        shiftLocByInsertions(saved[2], insertions)
+        restoreSelection(bp, saved)
+    else
+        shiftLocByInsertions(cursor, insertions)
+        bp.Cursor.X = cursor.X
+        bp.Cursor.Y = cursor.Y
+    end
     bp.Cursor:Relocate()
+    bp.Cursor:StoreVisualX()
     if changed == 0 then
         micro.InfoBar():Message("md_tasks: no list items found")
     end
