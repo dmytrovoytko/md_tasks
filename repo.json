@@ -1,9 +1,16 @@
 [{
   "Name": "md_tasks",
-  "Description": "GFM task list helpers for Micro: smart list continuation/indent/outdent, configurable task toggling, @done timestamps, wiki links",
+  "Description": "GFM task list helpers for Micro: smart list continuation/indent/outdent/join, configurable task toggling, @done timestamps, grouped undo, wiki links",
   "Website": "https://github.com/DmytroVoytko/md_tasks",
   "Tags": ["markdown", "tasks", "gfm", "todo", "lists"],
   "Versions": [
+    {
+      "Version": "0.3.0",
+      "Url": "https://github.com/DmytroVoytko/md_tasks/archive/refs/tags/v0.3.0.zip",
+      "Require": {
+        "micro": ">=2.0.0"
+      }
+    },
     {
       "Version": "0.2.0",
       "Url": "https://github.com/DmytroVoytko/md_tasks/archive/refs/tags/v0.2.0.zip",

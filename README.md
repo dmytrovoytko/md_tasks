@@ -2,6 +2,8 @@
 
 A focused Micro plugin for GFM task lists and Markdown list editing. It activates in Markdown buffers, including buffers whose filetype is manually set to Markdown.
 
+![Quick Demo](help/demo.gif)
+
 ## Features
 
 - **Smart list continuation** - pressing Enter after a list item inserts the next marker, preserving indentation.
