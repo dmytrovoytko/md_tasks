@@ -2,7 +2,7 @@
 -- Implements a shared task/list parser, smart list continuation,
 -- configurable two/three-state toggling, and @done completion stamps.
 
--- VERSION = "0.3.0"
+VERSION = "0.3.1" -- to show plugin version in `micro -plugin list`
 
 local micro = import("micro")
 local buffer = import("micro/buffer")
@@ -22,13 +22,20 @@ local defaultOptions = {
     linkOpenMode = "vsplit",
 }
 
+local booleanOptions = {
+    removeDoneStampOnUncheck = true,
+    enableSmartIndent = true,
+    enableListContinuation = true,
+    enableListCleanup = true,
+}
+
 local warnings = {}
 
 -----------------
 -- Common helpers
 
 local function dbgLog(msg)
-    micro.Log(string.format("%s [%s] %s", os.date("%Y-%m-%d %H:%M:%S"), pluginName, msg))
+    micro.Log(string.format("[%s] %s", pluginName, msg))
 end
 
 local function prefixedOption(name)
@@ -44,7 +51,15 @@ local function getOption(name)
 end
 
 local function validateOptionValue(optionName, raw)
-    -- micro.InfoBar():Message(optionName .. ": " .. tostring(raw) .. " // " .. tostring(type(raw)))
+    if booleanOptions[optionName] then
+        if type(raw) ~= "boolean" then
+            local fallback = defaultOptions[optionName]
+            return fallback, string.format(
+                "md_tasks.%s must be true or false (got %q); using %s",
+                optionName, tostring(raw), tostring(fallback))
+        end
+        return raw, nil
+    end
     if optionName == "inProgressMarker" then
         if type(raw) ~= "string" then
             return "", "md_tasks.inProgressMarker must be a string; using two-state tasks"
@@ -359,7 +374,7 @@ function toggleTask(bp)
         if parsed and parsed.state then
             local newState = nextTaskState(parsed.state)
             local body = parsed.body
-            if isDoneState(parsed.state) and newState == " " and getOption("removeDoneStampOnUncheck") then
+            if isDoneState(parsed.state) and newState == " " and getValidatedOptionValue("removeDoneStampOnUncheck") then
                 body = stripDoneStamp(body)
             end
             newLines[#newLines + 1] = parsed.indent .. parsed.marker .. parsed.separator ..
@@ -477,7 +492,7 @@ local function handleListContinuation(bp)
         return
     end
     local content = parsed.state and parsed.body or parsed.rest
-    if content:match("%S") == nil and getOption("enableListCleanup") then
+    if content:match("%S") == nil and getValidatedOptionValue("enableListCleanup") then
         local currentLine = bp.Buf:Line(lineIndex)
         if currentLine and currentLine:match("^%s*$") then
             -- Remove the empty list item line together with its newline so
@@ -516,7 +531,7 @@ end
 
 function onInsertNewline(bp)
     if not isMarkdownFile(bp) then return true end
-    if not getOption("enableListContinuation") then
+    if not getValidatedOptionValue("enableListContinuation") then
         return true
     end
     handleListContinuation(bp)
@@ -536,7 +551,7 @@ end
 
 function indentLine(bp)
     if not isMarkdownFile(bp) then return false end
-    if not getOption("enableSmartIndent") then return false end
+    if not getValidatedOptionValue("enableSmartIndent") then return false end
 
     local startLine, endLine = getLineRange(bp)
     local saved = saveSelection(bp)
@@ -573,7 +588,7 @@ end
 
 function outdentLine(bp)
     if not isMarkdownFile(bp) then return false end
-    if not getOption("enableSmartIndent") then return false end
+    if not getValidatedOptionValue("enableSmartIndent") then return false end
 
     local startLine, endLine = getLineRange(bp)
     local saved = saveSelection(bp)
@@ -675,28 +690,28 @@ end
 -- Links section
 
 local function getWikiLink(bp)
-  local line = bp.Buf:Line(bp.Cursor.Y)
-  if line == nil then return nil end
+    local line = bp.Buf:Line(bp.Cursor.Y)
+    if line == nil then return nil end
 
-  local cursor = bp.Cursor.X + 1
-  local best = nil
-  local searchFrom = 1
-  while true do
-    local openStart = line:find("[[", searchFrom, true)
-    if openStart == nil then break end
-    local closeStart = line:find("]]", openStart + 2, true)
-    if closeStart == nil then break end
-    local linkEnd = closeStart + 1
-    if cursor >= openStart and cursor <= linkEnd then
-      if best == nil or (linkEnd - openStart) < (best.finish - best.start) then
-        best = { start = openStart, finish = closeStart }
+    local cursor = bp.Cursor.X + 1
+    local best = nil
+    local searchFrom = 1
+    while true do
+      local openStart = line:find("[[", searchFrom, true)
+      if openStart == nil then break end
+      local closeStart = line:find("]]", openStart + 2, true)
+      if closeStart == nil then break end
+      local linkEnd = closeStart + 1
+      if cursor >= openStart and cursor <= linkEnd then
+        if best == nil or (linkEnd - openStart) < (best.finish - best.start) then
+          best = { start = openStart, finish = closeStart }
+        end
       end
+      searchFrom = openStart + 1
     end
-    searchFrom = openStart + 1
-  end
 
-  if best == nil then return nil end
-  return line:sub(best.start + 2, best.finish - 1)
+    if best == nil then return nil end
+    return line:sub(best.start + 2, best.finish - 1)
 end
 
 local function findForbiddenWikiLinkChar(segment)
@@ -845,6 +860,9 @@ function init()
         config.RegisterGlobalOption(pluginName, key, value)
     end
     getValidatedOptionValue("inProgressMarker")
+    for optionName in pairs(booleanOptions) do
+        getValidatedOptionValue(optionName)
+    end
     getValidatedOptionValue("linkOpenMode")
     -- debug
     dbgLog("md_tasks init() completed")
@@ -863,10 +881,12 @@ function postinit()
     config.TryBindKey("Alt-j", "lua:md_tasks.joinListItems", false)
 
     -- indent/outdent
-    config.TryBindKey("Tab", "lua:md_tasks.indentLine", false)
-    config.TryBindKey("Shift-Tab", "lua:md_tasks.outdentLine", false)
+    config.TryBindKey("Tab", "lua:md_tasks.indentLine|Autocomplete|IndentSelection|InsertTab", false)
+    -- Micro does not recognize Shift-Tab because 
+    -- terminal emulators send a specific escape sequence for Shift + Tab that Micro maps to Backtab
+    config.TryBindKey("Backtab", "lua:md_tasks.outdentLine|CycleAutocompleteBack|OutdentSelection|OutdentLine", false)
 
-    -- open [[link]] in new tab
+    -- open [[link]] in new split/tab
     config.TryBindKey("F12", "lua:md_tasks.openLink", false)
 
     -- debug

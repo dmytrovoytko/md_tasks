@@ -18,7 +18,7 @@ Press Enter after a list item:
 
 - Two-state (default): `[ ]` ↔ `[x]`.
 - Three-state: set `inProgressMarker` to `"/"` to toggle `[ ]` → `[/]` → `[x]` → `[ ]`.
-- Other custom states such as `[c]`, `[-]`, `[w]`, or `[p]` toggle to `[ ]`
+- Other custom states such as `[c]`, `[-]`, `[w]`, or `[p]` toggle to `[ ]`.
 
 `inProgressMarker` must be empty or one printable ASCII character (not a space, `x`, `X`, `[`, or `]`). Invalid values show a warning and fall back to two-state behavior. When a done task (`[x]`/`[X]`) is toggled back to `[ ]`, a trailing `@done(...)` stamp is removed if `removeDoneStampOnUncheck` is enabled.
 
@@ -45,7 +45,8 @@ Press Enter after a list item:
 - Uses buffer's `tabstospaces`/`tabsize` settings.
 - Ordered lists: indentation only, no renumbering.
 - Unindent stops at zero indent level.
-- Disable with `md_tasks.enableSmartIndent = false` if conflicting with other plugins.
+- On non-list text or selections, `Tab`/`Shift-Tab` are processed by standard Micro autocomplete/indent/outdent handling.
+- Disable by running `set md_tasks.enableSmartIndent false` if another plugin also handles `Tab`/`Shift-Tab` or list indentation and you see duplicate indentation or competing list behavior. When disabled, `Tab`/`Shift-Tab` are processed by standard Micro behavior.
 
 ### Join list items
 `Alt-j` joins the current list/task item with the following consecutive list/task item(s):
@@ -96,8 +97,14 @@ All features are bound directly as Lua functions (no command palette entries):
 | `Alt-t` | `md_tasks.makeTask` | Convert list item to task (`[ ]`) |
 | `Alt-j` | `md_tasks.joinListItems` | Join current/selected list/task items into one line |
 | `F12` | `md_tasks.openLink` | Open `[[wiki link]]` in split |
-| `Tab` | `md_tasks.indentLine` | Indent list/task line (uses buffer tab settings) |
-| `Shift-Tab` | `md_tasks.outdentLine` | Outdent list/task line |
+| `Tab` | `md_tasks.indentLine` | Indent list/task line; otherwise standard Micro Tab behavior |
+| `Shift-Tab` (`Backtab`) | `md_tasks.outdentLine` | Outdent list/task line; otherwise standard Micro Shift-Tab behavior |
+
+`Tab` and `Shift-Tab` are bound as action chains. Micro names the Shift-Tab key event `Backtab`, so the outdent binding uses that name:
+`lua:md_tasks.indentLine|Autocomplete|IndentSelection|InsertTab` and
+`lua:md_tasks.outdentLine|CycleAutocompleteBack|OutdentSelection|OutdentLine`.
+The plugin action runs first; if it does not handle the line or selection,
+Standard Micro behavior runs next. If you rebind these keys yourself, keep the fallback actions after `|` to preserve standard Tab behavior.
 
 Alternative keybindings (not bound by default, you can add to your keybindings):
 - `Alt+]` - Indent (alternative to `Tab`)
@@ -108,7 +115,7 @@ You can rebind any function via Micro's keybindings, e.g.:
 bind Alt-] "lua:md_tasks.indentLine"
 ```
 
-To disable default indent/outdent keybindings, set the option `enableSmartIndent` to `false` or rebind the keys in your config.
+To disable smart indent/outdent while keeping standard Micro Tab behavior, set `enableSmartIndent` to `false`. To change the keys, rebind `Tab`/`Backtab` and keep the fallback actions after `|`.
 
 ## Options
 
@@ -121,7 +128,7 @@ Use `set` to change these global options:
 | `md_tasks.removeDoneStampOnUncheck` | `true` | Remove `@done(...)` when unchecking a done task. |
 | `md_tasks.enableListContinuation` | `true` | Enable Enter-based list/task continuation. |
 | `md_tasks.enableListCleanup` | `true` | Remove the marker when exiting an empty list item. |
-| `md_tasks.enableSmartIndent` | `true` | Enable Tab/Shift-Tab smart indent/outdent for list/task lines. |
+| `md_tasks.enableSmartIndent` | `true` | Enables smart indent/outdent for list/task lines. When disabled, `Tab`/`Shift-Tab` are processed by standard Micro behavior. |
 | `md_tasks.linkOpenMode` | `"vsplit"` | How to open wiki links: `tab`, `hsplit`, `vsplit`, or `disabled`. |
 
 Examples:
@@ -149,10 +156,10 @@ Date-only completion timestamps:
 set md_tasks.doneStampFormat "%Y-%m-%d"
 ```
 
-## Supported syntax
+## Supported task syntax
 
-- Unordered: `- [ ] task`, `* [/] task`, `+ [x] task`
 - Ordered: `1. [ ] task`, `1) [x] task`
+- Unordered: `- [ ] task`, `* [/] task`, `+ [x] task`
 - Done states: `[x]` and `[X]`
 - States other than `[ ]`, `[x]`/`[X]`, or the configured in-progress marker (for example `[c]`, `[-]`, `[w]`, `[p]`, `[d]`) toggle to `[ ]`.
 
