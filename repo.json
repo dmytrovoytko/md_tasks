@@ -5,6 +5,13 @@
   "Tags": ["markdown", "tasks", "gfm", "todo", "lists"],
   "Versions": [
     {
+      "Version": "0.3.2",
+      "Url": "https://github.com/DmytroVoytko/md_tasks/archive/refs/tags/v0.3.2.zip",
+      "Require": {
+        "micro": ">=2.0.0"
+      }
+    },
+    {
       "Version": "0.3.1",
       "Url": "https://github.com/DmytroVoytko/md_tasks/archive/refs/tags/v0.3.1.zip",
       "Require": {

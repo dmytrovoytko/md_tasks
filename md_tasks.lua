@@ -2,7 +2,7 @@
 -- Implements a shared task/list parser, smart list continuation,
 -- configurable two/three-state toggling, and @done completion stamps.
 
-VERSION = "0.3.1" -- to show plugin version in `micro -plugin list`
+VERSION = "0.3.2" -- to show plugin version in `micro -plugin list`
 
 local micro = import("micro")
 local buffer = import("micro/buffer")

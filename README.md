@@ -69,21 +69,14 @@ A focused Micro plugin for GFM task lists and Markdown list editing. It activate
 
 ## Installation
 
-```sh
-mkdir -p ~/.config/micro/plug/md_tasks/help
-cp md_tasks.lua ~/.config/micro/plug/md_tasks/
-cp repo.json ~/.config/micro/plug/md_tasks/
-cp help/md_tasks.md ~/.config/micro/plug/md_tasks/help/
-```
-
-or 
+You can simply `git clone` it to your Micro plug directory
 ```sh
 git clone https://github.com/dmytrovoytko/md_tasks ~/.config/micro/plug/md_tasks
 ```
 
-Restart Micro or run `Ctrl-E` → `reload`.
+Then restart Micro or run `Ctrl-E` → `reload`.
 
-Alternatively you can add this repo as a **pluginrepos** option
+Alternatively you can add this repo using **pluginrepos** option:
 ```json
 {
   "pluginrepos": [
@@ -92,7 +85,15 @@ Alternatively you can add this repo as a **pluginrepos** option
 }
 ```
 
-then restart the micro, press `Ctrl-E` and run this (and restart micro afterwards):
+Or by using the [unofficial-plugin-channel](https://github.com/Neko-Box-Coder/unofficial-plugin-channel):
+```json
+"pluginchannels": [
+    "https://raw.githubusercontent.com/micro-editor/plugin-channel/master/channel.json",
+    "https://raw.githubusercontent.com/Neko-Box-Coder/unofficial-plugin-channel/main/channel.json"
+]
+```
+
+then restart Micro, press `Ctrl-E` and run this (and restart Micro afterwards):
 ```
 > plugin install md_tasks
 ```
